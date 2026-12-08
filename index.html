@@ -22,6 +22,16 @@
   ul{list-style:none;padding:0;margin:0}
   li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}
   .hide{display:none}
+  #sea{position:relative;height:150px;border-radius:10px;overflow:hidden;margin-bottom:12px;background:linear-gradient(#3aa0c4,#0d3552 60%,#04101c)}
+  #sea::after{content:"";position:absolute;inset:0;background:#000;opacity:var(--dark,0);transition:opacity 1.4s;pointer-events:none}
+  #krill{position:absolute;left:calc(50% - 18px);top:0;font-size:28px;line-height:36px;width:36px;text-align:center;transition:top 1.4s cubic-bezier(.4,0,.2,1);z-index:2}
+  #dm{position:absolute;left:10px;bottom:8px;z-index:3;font-size:1.1rem;color:#fff;text-shadow:0 1px 3px #000}
+  #gain{position:absolute;right:12px;top:10px;z-index:3;font-size:1.5rem;font-weight:bold;color:var(--gold);opacity:0;text-shadow:0 1px 3px #000}
+  #gain.pop{animation:pop 1.8s ease-out}
+  @keyframes pop{0%{opacity:0;transform:translateY(12px) scale(.8)}20%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:translateY(-14px)}}
+  .b{position:absolute;bottom:-10px;width:8px;height:8px;border-radius:50%;border:1px solid rgba(255,255,255,.5);animation:rise 4s linear infinite}
+  @keyframes rise{to{transform:translateY(-170px);opacity:0}}
+  @media (prefers-reduced-motion:reduce){#krill{transition:none}.b{animation:none}#gain.pop{animation:none;opacity:1}}
   #sug{margin:6px 0 0;padding:6px 10px;font-size:.95rem;background:var(--gold)}
   :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style>
@@ -32,6 +42,7 @@
   <div class="bar"><span id="depth">Depth 0 m</span><span id="best"></span></div>
   <div class="card" id="play">
     <div class="bar"><span id="num"></span><span id="pts"></span></div>
+    <div id="sea"><span class="b" style="left:12%"></span><span class="b" style="left:46%;animation-delay:1.3s"></span><span class="b" style="left:83%;animation-delay:2.4s"></span><div id="krill">🦐</div><div id="gain"></div><div id="dm">0 m</div></div>
     <div id="timer"><i></i></div>
     <p id="q"></p>
     <input id="ans" autocomplete="off" autocapitalize="off" placeholder="Type your rarest answer">
@@ -50,31 +61,22 @@
 // Optional: paste your free Supabase project URL & anon key (see setup.sql). Leave blank for offline mode.
 const SB_URL="",SB_KEY="";
 
-// p=Plankton(5) s=Schooler(30) r=Rare(60) d=Deep Cut(85) k=One in a Krillion(100). Write answers lowercase, no punctuation.
-const P=[
-{id:"house",q:"Name a fragrance house",p:["chanel","dior","gucci","versace","ysl","armani","calvin klein"],s:["tom ford","creed","guerlain","hermes","prada","jo malone"],r:["byredo","diptyque","le labo","maison margiela","penhaligons","serge lutens"],d:["xerjoff","parfums de marly","amouage","nasomatto","frederic malle","initio"],k:["slumberhouse","stora skuggan","hiram green","bruno acampora","imaginary authors"]},
-{id:"note",q:"Name a perfume note",p:["vanilla","rose","lavender","jasmine","sandalwood","musk"],s:["bergamot","patchouli","amber","oud","tonka bean","vetiver"],r:["oakmoss","labdanum","orris","ambrette","tuberose","galbanum"],d:["ambergris","civet","castoreum","narcissus","immortelle"],k:["hyraceum","costus","boronia","mastic"]},
-{id:"chanel",q:"Name a Chanel fragrance",p:["no 5","chanel no 5","coco mademoiselle","bleu de chanel","chance"],s:["allure","coco","egoiste","gabrielle","cristalle"],r:["no 19","antaeus","pour monsieur","bois des iles","cuir de russie"],d:["coromandel","31 rue cambon","jersey","gardenia","no 22","sycomore"],k:["bel respiro","misia","28 la pausa","1932","boy"]},
-{id:"family",q:"Name a scent family or accord",p:["floral","woody","fresh","citrus","oriental"],s:["fougere","chypre","gourmand","aquatic","spicy"],r:["leather","aromatic","green","powdery","amber"],d:["animalic","ozonic","smoky","tobacco","balsamic"],k:["petrichor","gunpowder","cannabis","rubber"]},
-{id:"mens",q:"Name a men's fragrance",p:["sauvage","bleu de chanel","acqua di gio","aventus","one million","eros"],s:["dylan blue","y","polo blue","boss bottled","light blue pour homme"],r:["terre d hermes","declaration","grey vetiver","tuscan leather","egoiste"],d:["kouros","antaeus","pour un homme","bois du portugal","eau sauvage"],k:["tsar","lapidus pour homme","kenzo power","jules"]},
-{id:"perfumer",q:"Name a perfumer",p:["francis kurkdjian","alberto morillas"],s:["jacques polge","olivier polge","jean claude ellena","dominique ropion"],r:["sophia grojsman","bertrand duchaufour","pierre bourdon","maurice roucel"],d:["germaine cellier","edmond roudnitska","jean carles","vero kern"],k:["christophe raynaud","antoine maisondieu","isabelle doyen","lyn harris"]},
-{id:"citrus",q:"Name a citrus used in perfume",p:["lemon","orange","bergamot","grapefruit","lime"],s:["mandarin","tangerine","yuzu","petitgrain"],r:["bitter orange","blood orange","kumquat","citron","clementine"],d:["calamansi","pomelo","finger lime","buddha s hand","bigarade"],k:["sudachi","kabosu","hassaku","iyokan"]},
-{id:"dior",q:"Name a Dior fragrance",p:["sauvage","miss dior","j adore","poison","fahrenheit"],s:["dior homme","hypnotic poison","eau sauvage","dune","diorissimo"],r:["addict","pure poison","diorella","higher","homme intense"],d:["dolce vita","tendre poison","fahrenheit 32","dioressence"],k:["bois d argent","oud ispahan","gris dior","leather oud","mitzah"]}
-];
-if(typeof MORE!=="undefined")P.push(...MORE);
+// Prompts live in data.js. Edit that one file to add prompts or answers.
+const P=PROMPTS;
 const T={p:["Plankton",5,"🌫️"],s:["Schooler",30,"🌸"],r:["Rare",60,"🪻"],d:["Deep Cut",85,"🧴"],k:["One in a Krillion",100,"💎"]};
 const ROUNDS=7,SECS=25,KEY="scent-dive-v1";
 let save={best:0,total:0,dives:0};
 try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)||"{}"));}catch(e){}
 const $=id=>document.getElementById(id);
-const norm=s=>s.toLowerCase().replace(/^(the|a|an) /,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/^(the|a|an) /,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 function dist(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=0;j<=b.length;j++)m[0][j]=j;
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return m[a.length][b.length];}
+P.forEach(pr=>["p","s","r","d","k"].forEach(t=>pr[t]=pr[t].map(norm)));
 const lim=x=>x.length>=9?2:x.length>=5?1:0;
 function nearest(pr,x){
-  let best=null;
-  for(const t of ["p","s","r","d","k"])for(const w of pr[t]){
-    const d=w===x?0:dist(w,x);
+  let best=null;const pre=[""].concat(pr.pre||[]);
+  for(const t of ["p","s","r","d","k"])for(const w of pr[t])for(const q of pre){
+    const f=q?q+" "+w:w,d=f===x?0:dist(f,x);
     if(!best||d<best.d)best={t,w,d};
   }
   return best;
@@ -89,9 +91,23 @@ async function bump(id,a){
   }catch(e){return null;}
 }
 let deck=[],round=0,score=0,log=[],used=new Set(),tick,left=SECS,cur,locked=false,tries=3,busy=false;
+function resetSea(){
+  const k=$("krill");k.style.transition="none";k.style.top="0px";
+  $("sea").style.setProperty("--dark",0);$("dm").textContent="0 m";$("gain").classList.remove("pop");
+  void k.offsetWidth;k.style.transition="";
+}
+function dive(from,to){
+  const f=Math.min(to*10/7000,1),reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  $("krill").style.top=(f*114)+"px";
+  $("sea").style.setProperty("--dark",(f*0.7).toFixed(2));
+  const g=$("gain");g.textContent=to>from?"+"+(to-from)*10+" m":"0 m";
+  g.classList.remove("pop");void g.offsetWidth;g.classList.add("pop");
+  const t0=performance.now(),dur=reduce?0:1400,a=from*10,b=to*10;
+  (function step(now){const p=dur?Math.min((now-t0)/dur,1):1;$("dm").textContent=Math.round(a+(b-a)*p)+" m";if(p<1)requestAnimationFrame(step);})(t0);
+}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function nextPrompt(){if(!deck.length)deck=shuffle(P.slice());return deck.pop();}
-function startDive(){round=0;score=0;log=[];used=new Set();$("over").classList.add("hide");$("play").classList.remove("hide");ask();}
+function startDive(){resetSea();round=0;score=0;log=[];used=new Set();$("over").classList.add("hide");$("play").classList.remove("hide");ask();}
 function ask(){
   if(round>=ROUNDS)return finish();
   cur=nextPrompt();round++;locked=false;busy=false;tries=3;left=SECS;
@@ -103,7 +119,7 @@ function ask(){
 }
 function lockRound(msg,t,pts,raw){
   locked=true;clearInterval(tick);$("ans").disabled=true;
-  score+=pts;log.push([cur.q,raw||"(none)",t?T[t][0]:"Miss",pts]);
+  const before=score;score+=pts;dive(before,score);log.push([cur.q,raw||"(none)",t?T[t][0]:"Miss",pts]);
   $("result").innerHTML=msg;$("pts").textContent=score+" pts";$("depth").textContent="Depth "+score*10+" m";
   $("go").textContent=round>=ROUNDS?"See depth":"Next prompt";
 }

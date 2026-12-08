@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scent Dive</title>
+<style>
+  :root{--ink:#f6ebe0;--dim:#c9ae9a;--gold:#e8b56a;--hot:#d9705a}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;color:var(--ink);font:17px/1.4 Georgia,serif;background:linear-gradient(#5a2f3f,#120a10);background-attachment:fixed;padding:16px}
+  main{max-width:520px;margin:0 auto}
+  h1{margin:0;font-size:1.5rem;color:var(--gold)}
+  .bar{display:flex;justify-content:space-between;color:var(--dim);margin:6px 0 14px;font-size:.95rem}
+  .card{background:rgba(18,10,16,.6);border:1px solid rgba(232,181,106,.3);border-radius:14px;padding:16px;margin-bottom:12px}
+  #q{font-size:1.35rem;margin:0 0 12px}
+  #timer{height:6px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin-bottom:12px}
+  #timer i{display:block;height:100%;width:100%;background:var(--gold);transition:width .25s linear}
+  input{width:100%;padding:14px;font:inherit;font-size:1.1rem;border-radius:10px;border:2px solid var(--gold);background:#1c0f17;color:var(--ink)}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:12px 16px;background:var(--hot);color:#240c06;margin-top:10px}
+  #result{min-height:3.2em;margin-top:10px}
+  .tier{font-size:1.25rem;font-weight:bold;color:var(--gold)}
+  ul{list-style:none;padding:0;margin:0}
+  li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+  .hide{display:none}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Scent Dive</h1>
+  <div class="bar"><span id="depth">Depth 0 m</span><span id="best"></span></div>
+  <div class="card" id="play">
+    <div class="bar"><span id="num"></span><span id="pts"></span></div>
+    <div id="timer"><i></i></div>
+    <p id="q"></p>
+    <input id="ans" autocomplete="off" autocapitalize="off" placeholder="Type your rarest answer">
+    <button id="go">Submit</button>
+    <div id="result"></div>
+  </div>
+  <div class="card hide" id="over">
+    <h2 id="title" style="margin-top:0"></h2>
+    <ul id="log"></ul>
+    <button id="again">Dive again</button>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script>
+// Optional: paste your free Supabase project URL & anon key (see setup.sql). Leave blank for offline mode.
+const SB_URL="",SB_KEY="";
+
+// p=Plankton(5) s=Schooler(30) r=Rare(60) d=Deep Cut(85) k=One in a Krillion(100). Write answers lowercase, no punctuation.
+const P=[
+{id:"house",q:"Name a fragrance house",p:["chanel","dior","gucci","versace","ysl","armani","calvin klein"],s:["tom ford","creed","guerlain","hermes","prada","jo malone"],r:["byredo","diptyque","le labo","maison margiela","penhaligons","serge lutens"],d:["xerjoff","parfums de marly","amouage","nasomatto","frederic malle","initio"],k:["slumberhouse","stora skuggan","hiram green","bruno acampora","imaginary authors"]},
+{id:"note",q:"Name a perfume note",p:["vanilla","rose","lavender","jasmine","sandalwood","musk"],s:["bergamot","patchouli","amber","oud","tonka bean","vetiver"],r:["oakmoss","labdanum","orris","ambrette","tuberose","galbanum"],d:["ambergris","civet","castoreum","narcissus","immortelle"],k:["hyraceum","costus","boronia","mastic"]},
+{id:"chanel",q:"Name a Chanel fragrance",p:["no 5","chanel no 5","coco mademoiselle","bleu de chanel","chance"],s:["allure","coco","egoiste","gabrielle","cristalle"],r:["no 19","antaeus","pour monsieur","bois des iles","cuir de russie"],d:["coromandel","31 rue cambon","jersey","gardenia","no 22","sycomore"],k:["bel respiro","misia","28 la pausa","1932","boy"]},
+{id:"family",q:"Name a scent family or accord",p:["floral","woody","fresh","citrus","oriental"],s:["fougere","chypre","gourmand","aquatic","spicy"],r:["leather","aromatic","green","powdery","amber"],d:["animalic","ozonic","smoky","tobacco","balsamic"],k:["petrichor","gunpowder","cannabis","rubber"]},
+{id:"mens",q:"Name a men's fragrance",p:["sauvage","bleu de chanel","acqua di gio","aventus","one million","eros"],s:["dylan blue","y","polo blue","boss bottled","light blue pour homme"],r:["terre d hermes","declaration","grey vetiver","tuscan leather","egoiste"],d:["kouros","antaeus","pour un homme","bois du portugal","eau sauvage"],k:["tsar","lapidus pour homme","kenzo power","jules"]},
+{id:"perfumer",q:"Name a perfumer",p:["francis kurkdjian","alberto morillas"],s:["jacques polge","olivier polge","jean claude ellena","dominique ropion"],r:["sophia grojsman","bertrand duchaufour","pierre bourdon","maurice roucel"],d:["germaine cellier","edmond roudnitska","jean carles","vero kern"],k:["christophe raynaud","antoine maisondieu","isabelle doyen","lyn harris"]},
+{id:"citrus",q:"Name a citrus used in perfume",p:["lemon","orange","bergamot","grapefruit","lime"],s:["mandarin","tangerine","yuzu","petitgrain"],r:["bitter orange","blood orange","kumquat","citron","clementine"],d:["calamansi","pomelo","finger lime","buddha s hand","bigarade"],k:["sudachi","kabosu","hassaku","iyokan"]},
+{id:"dior",q:"Name a Dior fragrance",p:["sauvage","miss dior","j adore","poison","fahrenheit"],s:["dior homme","hypnotic poison","eau sauvage","dune","diorissimo"],r:["addict","pure poison","diorella","higher","homme intense"],d:["dolce vita","tendre poison","fahrenheit 32","dioressence"],k:["bois d argent","oud ispahan","gris dior","leather oud","mitzah"]}
+];
+if(typeof MORE!=="undefined")P.push(...MORE);
+const T={p:["Plankton",5,"🌫️"],s:["Schooler",30,"🌸"],r:["Rare",60,"🪻"],d:["Deep Cut",85,"🧴"],k:["One in a Krillion",100,"💎"]};
+const ROUNDS=7,SECS=25,KEY="scent-dive-v1";
+let save={best:0,total:0,dives:0};
+try{Object.assign(save,JSON.parse(localStorage.getItem(KEY)||"{}"));}catch(e){}
+const $=id=>document.getElementById(id);
+const norm=s=>s.toLowerCase().replace(/^(the|a|an) /,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+function dist(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=0;j<=b.length;j++)m[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return m[a.length][b.length];}
+function starter(pr,x){
+  for(const t of ["k","d","r","s","p"])for(const w of pr[t])if(w===x||(x.length>=6&&dist(w,x)<=1))return{t,w};
+  return null;
+}
+const byShare=(n,tot)=>{const s=n/tot;return s>=.12?"p":s>=.05?"s":s>=.015?"r":s>=.004?"d":"k";};
+async function bump(id,a){
+  if(!SB_URL)return null;
+  try{
+    const r=await fetch(SB_URL+"/rest/v1/rpc/bump",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({pp:id,aa:a})});
+    return r.ok?await r.json():null;
+  }catch(e){return null;}
+}
+let deck=[],round=0,score=0,log=[],used=new Set(),tick,left=SECS,cur,locked=false;
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function nextPrompt(){if(!deck.length)deck=shuffle(P.slice());return deck.pop();}
+function startDive(){round=0;score=0;log=[];used=new Set();$("over").classList.add("hide");$("play").classList.remove("hide");ask();}
+function ask(){
+  if(round>=ROUNDS)return finish();
+  cur=nextPrompt();round++;locked=false;left=SECS;
+  $("q").textContent=cur.q;$("num").textContent="Prompt "+round+" of "+ROUNDS;
+  $("pts").textContent=score+" pts";$("depth").textContent="Depth "+score*10+" m";
+  $("ans").value="";$("ans").disabled=false;$("go").textContent="Submit";$("result").textContent="";$("ans").focus();
+  clearInterval(tick);
+  tick=setInterval(()=>{left-=.25;$("timer").firstElementChild.style.width=Math.max(left/SECS*100,0)+"%";if(left<=0)submit(true);},250);
+}
+async function submit(timeout){
+  if(locked){ask();return;}
+  locked=true;clearInterval(tick);$("ans").disabled=true;
+  const raw=$("ans").value.trim(),x=norm(raw);
+  let m=x?starter(cur,x):null,key=m?m.w:x,t=m?m.t:null,msg="";
+  if(!x)msg=timeout?"Time is up. 0 pts.":"No answer. 0 pts.";
+  else if(used.has(key)){t=null;msg="Already used that one this dive. 0 pts.";}
+  else{
+    $("result").textContent="Checking the depths...";
+    const c=await bump(cur.id,key);
+    const ct=c&&c.total>=30?byShare(c.n,c.total):null;
+    if(t)t=ct||t;
+    else if(c&&c.n>=3)t=ct||"r";
+    else msg=c?"Logged. It counts once 3 players agree. 0 pts.":"Not in my list. 0 pts.";
+  }
+  let pts=0;
+  if(t){pts=T[t][1];used.add(key);msg='<span class="tier">'+T[t][2]+" "+T[t][0]+" +"+pts+"</span>";}
+  score+=pts;log.push([cur.q,raw||"(none)",t?T[t][0]:"Miss",pts]);
+  $("result").innerHTML=msg;$("pts").textContent=score+" pts";$("depth").textContent="Depth "+score*10+" m";
+  $("go").textContent=round>=ROUNDS?"See depth":"Next prompt";
+}
+function finish(){
+  save.total+=score*10;save.dives++;save.best=Math.max(save.best,score*10);
+  try{localStorage.setItem(KEY,JSON.stringify(save));}catch(e){}
+  $("play").classList.add("hide");$("over").classList.remove("hide");
+  $("title").textContent="You dove "+score*10+" m (max 7000 m)";
+  $("log").innerHTML=log.map(l=>"<li><span>"+l[1].replace(/</g,"&lt;")+" <small>("+l[2]+")</small></span><b>"+l[3]+"</b></li>").join("");
+  bestLine();
+}
+function bestLine(){$("best").textContent="Best "+save.best+" m | Dives "+save.dives;}
+$("go").onclick=()=>submit(false);
+$("ans").addEventListener("keydown",e=>{if(e.key==="Enter")submit(false);});
+$("again").onclick=startDive;
+bestLine();startDive();
+</script>
+</body>
+</html>

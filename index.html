@@ -22,6 +22,7 @@
   ul{list-style:none;padding:0;margin:0}
   li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}
   .hide{display:none}
+  #sug{margin:6px 0 0;padding:6px 10px;font-size:.95rem;background:var(--gold)}
   :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style>
 </head>
@@ -69,10 +70,16 @@ const $=id=>document.getElementById(id);
 const norm=s=>s.toLowerCase().replace(/^(the|a|an) /,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
 function dist(a,b){const m=[];for(let i=0;i<=a.length;i++)m[i]=[i];for(let j=0;j<=b.length;j++)m[0][j]=j;
   for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return m[a.length][b.length];}
-function starter(pr,x){
-  for(const t of ["k","d","r","s","p"])for(const w of pr[t])if(w===x||(x.length>=6&&dist(w,x)<=1))return{t,w};
-  return null;
+const lim=x=>x.length>=9?2:x.length>=5?1:0;
+function nearest(pr,x){
+  let best=null;
+  for(const t of ["p","s","r","d","k"])for(const w of pr[t]){
+    const d=w===x?0:dist(w,x);
+    if(!best||d<best.d)best={t,w,d};
+  }
+  return best;
 }
+function starter(pr,x){const b=nearest(pr,x);return b&&b.d<=lim(x)?b:null;}
 const byShare=(n,tot)=>{const s=n/tot;return s>=.12?"p":s>=.05?"s":s>=.015?"r":s>=.004?"d":"k";};
 async function bump(id,a){
   if(!SB_URL)return null;
@@ -81,39 +88,47 @@ async function bump(id,a){
     return r.ok?await r.json():null;
   }catch(e){return null;}
 }
-let deck=[],round=0,score=0,log=[],used=new Set(),tick,left=SECS,cur,locked=false;
+let deck=[],round=0,score=0,log=[],used=new Set(),tick,left=SECS,cur,locked=false,tries=3,busy=false;
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function nextPrompt(){if(!deck.length)deck=shuffle(P.slice());return deck.pop();}
 function startDive(){round=0;score=0;log=[];used=new Set();$("over").classList.add("hide");$("play").classList.remove("hide");ask();}
 function ask(){
   if(round>=ROUNDS)return finish();
-  cur=nextPrompt();round++;locked=false;left=SECS;
+  cur=nextPrompt();round++;locked=false;busy=false;tries=3;left=SECS;
   $("q").textContent=cur.q;$("num").textContent="Prompt "+round+" of "+ROUNDS;
   $("pts").textContent=score+" pts";$("depth").textContent="Depth "+score*10+" m";
-  $("ans").value="";$("ans").disabled=false;$("go").textContent="Submit";$("result").textContent="";$("ans").focus();
+  $("ans").value="";$("ans").disabled=false;$("go").textContent="Submit";$("result").textContent="You get 3 tries per prompt.";$("ans").focus();
   clearInterval(tick);
   tick=setInterval(()=>{left-=.25;$("timer").firstElementChild.style.width=Math.max(left/SECS*100,0)+"%";if(left<=0)submit(true);},250);
 }
-async function submit(timeout){
-  if(locked){ask();return;}
+function lockRound(msg,t,pts,raw){
   locked=true;clearInterval(tick);$("ans").disabled=true;
-  const raw=$("ans").value.trim(),x=norm(raw);
-  let m=x?starter(cur,x):null,key=m?m.w:x,t=m?m.t:null,msg="";
-  if(!x)msg=timeout?"Time is up. 0 pts.":"No answer. 0 pts.";
-  else if(used.has(key)){t=null;msg="Already used that one this dive. 0 pts.";}
-  else{
-    $("result").textContent="Checking the depths...";
-    const c=await bump(cur.id,key);
-    const ct=c&&c.total>=30?byShare(c.n,c.total):null;
-    if(t)t=ct||t;
-    else if(c&&c.n>=3)t=ct||"r";
-    else msg=c?"Logged. It counts once 3 players agree. 0 pts.":"Not in my list. 0 pts.";
-  }
-  let pts=0;
-  if(t){pts=T[t][1];used.add(key);msg='<span class="tier">'+T[t][2]+" "+T[t][0]+" +"+pts+"</span>";}
   score+=pts;log.push([cur.q,raw||"(none)",t?T[t][0]:"Miss",pts]);
   $("result").innerHTML=msg;$("pts").textContent=score+" pts";$("depth").textContent="Depth "+score*10+" m";
   $("go").textContent=round>=ROUNDS?"See depth":"Next prompt";
+}
+async function submit(timeout){
+  if(locked){ask();return;}
+  if(busy)return;
+  const raw=$("ans").value.trim(),x=norm(raw);
+  if(!x){if(timeout)lockRound("Time is up. 0 pts.",null,0,raw);return;}
+  busy=true;
+  const m=starter(cur,x),near=nearest(cur,x),typo=!m&&near&&near.d<=lim(x)+1;
+  const fix=m&&m.d>0?"Autocorrected to \u201c"+m.w+"\u201d. ":"";
+  const key=m?m.w:x;let t=m?m.t:null;
+  if(used.has(key)){busy=false;$("result").textContent="Already used that one this dive. Try another.";$("ans").value="";return;}
+  $("result").textContent="Checking the depths...";
+  const c=typo?null:await bump(cur.id,key);
+  const ct=c&&c.total>=30?byShare(c.n,c.total):null;
+  if(t)t=ct||t;else if(c&&c.n>=3)t=ct||"r";
+  busy=false;
+  if(t){used.add(key);const pts=T[t][1];return lockRound(fix+'<span class="tier">'+T[t][2]+" "+T[t][0]+" +"+pts+"</span>",t,pts,raw);}
+  tries--;
+  const why=c?"Logged. It counts once 3 players agree.":"Not in my list.";
+  if(tries<=0||timeout)return lockRound(why+" Out of tries. 0 pts.",null,0,raw);
+  $("result").innerHTML=why+" "+tries+(tries==1?" try":" tries")+" left."+(typo?' <button id="sug">Did you mean \u201c'+near.w+'\u201d?</button>':"");
+  $("ans").value="";$("ans").focus();
+  const sg=$("sug");if(sg)sg.onclick=()=>{$("ans").value=near.w;tries++;submit(false);};
 }
 function finish(){
   save.total+=score*10;save.dives++;save.best=Math.max(save.best,score*10);

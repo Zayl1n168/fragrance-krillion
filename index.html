@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scent Dive</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <main>
@@ -26,13 +26,14 @@
   </div>
 </main>
 
-<script src="data.js"></script>
+<script src="data.js?v=4"></script>
 <script>
 // Optional: paste your free Supabase project URL & anon key (see setup.sql). Leave blank for offline mode.
 const SB_URL="",SB_KEY="";
 
 // Prompts live in data.js. Edit that one file to add prompts or answers.
-const P=PROMPTS;
+const P=typeof PROMPTS!=="undefined"?PROMPTS:(typeof MORE!=="undefined"?MORE:[]);
+if(!P.length){document.getElementById("q").textContent="Could not load data.js. Upload the newest data.js next to index.html, then refresh.";throw new Error("no prompt data");}
 const T={p:["Plankton",5,"🌫️"],s:["Schooler",30,"🌸"],r:["Rare",60,"🪻"],d:["Deep Cut",85,"🧴"],k:["One in a Krillion",100,"💎"]};
 const ROUNDS=7,SECS=25,KEY="scent-dive-v1";
 let save={best:0,total:0,dives:0};
